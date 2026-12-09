@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Cost of Missing Information in Credit Scoring</title>
+<meta name="description" content="How many creditworthy borrowers are refused only because a lender lacks information, who they are, and when a lender should buy more data. Evidence from two Home Credit datasets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body class="bg-paper text-ink font-sans antialiased">
+
+<header class="border-b border-rule bg-paper/95 sticky top-0 z-20 backdrop-blur-sm">
+  <div class="mx-auto max-w-6xl px-5 h-14 flex items-center justify-between">
+    <a href="#top" class="font-serif font-semibold text-[15px] tracking-tight">Information Scarcity <span class="text-muted font-normal">&amp; Credit Access</span></a>
+    <nav class="hidden md:flex gap-6 text-sm text-muted">
+      <a class="hover:text-ink" href="#problem">Problem</a>
+      <a class="hover:text-ink" href="#explore">Explore</a>
+      <a class="hover:text-ink" href="#findings">Findings</a>
+      <a class="hover:text-ink" href="#buying">Buying data</a>
+      <a class="hover:text-ink" href="#method">Method</a>
+      <a class="hover:text-ink" href="#paper">Paper</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<!-- ============ HERO ============ -->
+<section class="mx-auto max-w-6xl px-5 pt-14 pb-12 md:pt-20">
+  <p class="text-xs uppercase tracking-[0.14em] text-muted mb-4">Research project · Credit risk · Financial inclusion</p>
+  <h1 class="font-serif text-[34px] leading-[1.15] md:text-[46px] font-semibold tracking-tight max-w-4xl">The cost of missing information in credit scoring</h1>
+  <p class="mt-5 max-w-3xl text-[17px] leading-relaxed text-ink/80">Lenders refuse some applicants not because they are risky, but because the lender knows too little about them. This project measures how many good borrowers are lost this way, who they are, and when it pays a lender to buy more data. The evidence comes from two public Home Credit datasets with more than 840,000 loan applications.</p>
+  <div class="mt-6 flex flex-wrap gap-3 text-sm">
+    <a href="paper.pdf" class="px-4 py-2 bg-ink text-paper rounded-sm hover:bg-ink/90">Read the paper (PDF)</a>
+    <a href="#explore" class="px-4 py-2 border border-ink/80 rounded-sm hover:bg-ink hover:text-paper">Try the explorer</a>
+    <a href="https://github.com/" id="repoLink" class="px-4 py-2 text-muted hover:text-ink underline underline-offset-4">Code and notebooks</a>
+  </div>
+
+  <dl class="mt-12 grid grid-cols-1 md:grid-cols-3 border-t border-rule">
+    <div class="py-6 md:pr-8 md:border-r border-rule">
+      <dt class="text-sm text-muted">Good borrowers refused by a form-only lender, at a 5% bad rate</dt>
+      <dd class="font-serif text-4xl mt-2">16.1%</dd>
+      <dd class="text-sm text-muted mt-1">35.5% when the lender is stricter (3% bad rate)</dd>
+    </div>
+    <div class="py-6 md:px-8 md:border-r border-rule border-t md:border-t-0">
+      <dt class="text-sm text-muted">Approvals gained from full information vs from a better model</dt>
+      <dd class="font-serif text-4xl mt-2">13.5 <span class="text-2xl text-muted">vs</span> 3.0 <span class="text-xl text-muted">points</span></dd>
+      <dd class="text-sm text-muted mt-1">Data matters about four times more than model choice</dd>
+    </div>
+    <div class="py-6 md:pl-8 border-t md:border-t-0">
+      <dt class="text-sm text-muted">Good borrowers lost at the same true risk, under 25 vs over 50</dt>
+      <dd class="font-serif text-4xl mt-2">26.8% <span class="text-2xl text-muted">vs</span> 8.6%</dd>
+      <dd class="text-sm text-muted mt-1">Replicated on a second dataset split over time</dd>
+    </div>
+  </dl>
+</section>
+
+<!-- ============ PROBLEM ============ -->
+<section id="problem" class="border-t border-rule bg-white">
+  <div class="mx-auto max-w-6xl px-5 py-16 grid md:grid-cols-12 gap-10">
+    <div class="md:col-span-4">
+      <p class="label">1 · The problem</p>
+      <h2 class="h2">Less information, fewer good borrowers approved</h2>
+    </div>
+    <div class="md:col-span-8 prose-body">
+      <p>A lender approves an applicant when the estimated chance of default is low enough. With a long credit history, that estimate is sharp. With only an application form, good and bad applicants look alike. To keep losses under control, the lender sets a stricter cutoff, and some people who would have repaid are turned away.</p>
+      <p>About 1.4 billion adults had no bank or mobile-money account in 2021, and many more have no usable credit record. Young people, informal workers and first-time borrowers are typical. For them, the lack of data can matter more than their real risk.</p>
+      <p>Earlier studies show that more data improves accuracy. They report it as a higher AUC. That number does not tell a lender or a regulator how many people lose access to credit, or who they are.</p>
+      <div class="mt-8 grid sm:grid-cols-2 gap-px bg-rule border border-rule">
+        <div class="bg-white p-5">
+          <p class="text-xs uppercase tracking-wider text-muted mb-2">What earlier work measured</p>
+          <ul class="text-[15px] space-y-1.5 list-disc pl-4">
+            <li>AUC with and without alternative data</li>
+            <li>Private datasets that cannot be re-checked</li>
+            <li>Gaps between groups without holding risk fixed</li>
+          </ul>
+        </div>
+        <div class="bg-white p-5">
+          <p class="text-xs uppercase tracking-wider text-muted mb-2">What this study measures</p>
+          <ul class="text-[15px] space-y-1.5 list-disc pl-4">
+            <li>Good borrowers wrongly refused, at a fixed bad rate</li>
+            <li>The value of each data source, in approvals</li>
+            <li>Who loses, compared at the same true risk</li>
+            <li>When buying more data pays for itself</li>
+          </ul>
+        </div>
+      </div>
+      <h3 class="font-serif text-xl font-semibold mt-10 mb-3">Research questions</h3>
+      <ol class="rq">
+        <li><b>RQ1.</b> How much is each information source worth, alone and in combination?</li>
+        <li><b>RQ2.</b> How many good borrowers are rejected only because information is missing, and who are they?</li>
+        <li><b>RQ3.</b> Does hiding data from rich-file applicants reproduce real thin-file applicants?</li>
+        <li><b>RQ4.</b> Does a portfolio bad-rate guarantee also hold inside groups?</li>
+        <li><b>RQ5.</b> For whom should a lender buy more information, and what does it recover?</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CONCEPTS ============ -->
+<section class="border-t border-rule">
+  <div class="mx-auto max-w-6xl px-5 py-16">
+    <p class="label">2 · Key ideas</p>
+    <h2 class="h2 max-w-2xl">Five sources of information, and one way to count the cost</h2>
+    <div class="mt-8 grid md:grid-cols-5 gap-px bg-rule border border-rule text-[14px]">
+      <div class="bg-paper p-4"><p class="mono text-xs text-muted">APP</p><p class="font-semibold mt-1">Application form</p><p class="text-muted mt-1">Income, loan, job, family, age. Always available.</p></div>
+      <div class="bg-paper p-4"><p class="mono text-xs text-muted">EXT</p><p class="font-semibold mt-1">External scores</p><p class="text-muted mt-1">Ready-made scores bought from data vendors.</p></div>
+      <div class="bg-paper p-4"><p class="mono text-xs text-muted">BUR</p><p class="font-semibold mt-1">Credit bureau</p><p class="text-muted mt-1">Loans with other lenders, bought per query.</p></div>
+      <div class="bg-paper p-4"><p class="mono text-xs text-muted">PREV</p><p class="font-semibold mt-1">Earlier applications</p><p class="text-muted mt-1">Past applications to the same lender.</p></div>
+      <div class="bg-paper p-4"><p class="mono text-xs text-muted">BEH</p><p class="font-semibold mt-1">Repayment behaviour</p><p class="text-muted mt-1">Instalment-level payments on past loans.</p></div>
+    </div>
+    <div class="mt-10 grid md:grid-cols-3 gap-10 text-[15px] leading-relaxed">
+      <div>
+        <h3 class="h3">Avoidable exclusion</h3>
+        <p class="text-ink/80">Two lenders keep exactly the same bad rate. One sees limited data, the other sees everything. Avoidable exclusion is the share of good borrowers the first lender rejects but the second approves. They take the same risk, so these people are lost only because of missing data.</p>
+      </div>
+      <div>
+        <h3 class="h3">Thick, partial and thin files</h3>
+        <p class="text-ink/80">A thick file has a bureau record and earlier applications. A partial file has one of the two. A natural thin file has neither. "Natural" means the data really do not exist, which is different from a researcher hiding data on purpose (masking).</p>
+      </div>
+      <div>
+        <h3 class="h3">Same-risk comparison</h3>
+        <p class="text-ink/80">Riskier groups have more people near the cutoff, so they lose more even with equal data. We compare groups inside bands of full-information risk. If a gap remains, it comes from missing information, not from risk.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ EXPLORER ============ -->
+<section id="explore" class="border-t border-rule bg-white">
+  <div class="mx-auto max-w-6xl px-5 py-16">
+    <p class="label">3 · Explore the results</p>
+    <h2 class="h2 max-w-3xl">Give the lender more or less information and see who gets approved</h2>
+    <p class="mt-3 max-w-3xl text-ink/75 text-[15px]">Every number below comes from the 16 models trained in the study, one for each combination of sources. Switch sources on and off, choose a dataset and a risk appetite. The grid shows 200 good borrowers from the test set, in proportion.</p>
+
+    <div class="mt-8 grid lg:grid-cols-12 gap-8">
+      <!-- controls -->
+      <div class="lg:col-span-4 space-y-7">
+        <fieldset>
+          <legend class="ctl-label">Dataset</legend>
+          <div class="seg" id="dsSeg">
+            <button data-v="hc" class="on">Home Credit</button>
+            <button data-v="crms">CRMS (over time)</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="ctl-label">Information the lender holds</legend>
+          <div class="space-y-1.5" id="srcBoxes">
+            <label class="src locked"><input type="checkbox" checked disabled> <span class="mono">APP</span> Application form <span class="ml-auto text-xs text-muted">always</span></label>
+            <label class="src"><input type="checkbox" data-s="EXT"> <span class="mono">EXT</span> External scores</label>
+            <label class="src"><input type="checkbox" data-s="BUR"> <span class="mono">BUR</span> Credit bureau</label>
+            <label class="src"><input type="checkbox" data-s="PREV"> <span class="mono">PREV</span> Earlier applications</label>
+            <label class="src"><input type="checkbox" data-s="BEH"> <span class="mono">BEH</span> Repayment behaviour</label>
+          </div>
+          <div class="mt-3 flex gap-2 text-xs">
+            <button class="chip" data-preset="">Form only</button>
+            <button class="chip" data-preset="EXT">+ External</button>
+            <button class="chip" data-preset="BUR,PREV,BEH">+ History</button>
+            <button class="chip" data-preset="EXT,BUR,PREV,BEH">Everything</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="ctl-label">Risk appetite (maximum bad rate)</legend>
+          <div class="seg" id="brSeg"></div>
+          <p class="text-xs text-muted mt-2" id="brNote"></p>
+        </fieldset>
+      </div>
+
+      <!-- outputs -->
+      <div class="lg:col-span-8">
+        <div class="grid grid-cols-2 sm:grid-cols-4 border border-rule divide-x divide-rule">
+          <div class="stat"><p>Ranking quality (AUC)</p><b id="oAuc"></b></div>
+          <div class="stat"><p>Good borrowers approved</p><b id="oGoods"></b></div>
+          <div class="stat lost"><p>Lost to missing data</p><b id="oAe"></b></div>
+          <div class="stat"><p>Realised bad rate</p><b id="oBad"></b></div>
+        </div>
+        <div class="mt-5 border border-rule p-4">
+          <svg id="dots" viewBox="0 0 600 240" class="w-full h-auto" role="img" aria-label="Grid of 200 good borrowers coloured by decision"></svg>
+          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+            <span><i class="sw bg-accent"></i>Approved with this information</span>
+            <span><i class="sw bg-lost"></i>Refused only because information is missing</span>
+            <span><i class="sw bg-[#d6d3d1]"></i>Refused even with full information</span>
+          </div>
+        </div>
+        <p class="mt-4 text-[15px] text-ink/80" id="oSentence"></p>
+      </div>
+    </div>
+
+    <div class="mt-12 grid lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-4">
+        <h3 class="h3">All 16 combinations</h3>
+        <p class="text-sm text-muted">Avoidable exclusion for every combination of sources, at the chosen risk appetite. Your current choice is marked. Click a bar to select that combination.</p>
+      </div>
+      <div class="lg:col-span-8"><svg id="lattice" class="w-full h-auto" role="img" aria-label="Avoidable exclusion for all 16 source combinations"></svg></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FINDINGS ============ -->
+<section id="findings" class="border-t border-rule">
+  <div class="mx-auto max-w-6xl px-5 py-16">
+    <p class="label">4 · Findings</p>
+    <h2 class="h2 max-w-3xl">What the two datasets show</h2>
+
+    <article class="finding">
+      <div class="num">1</div>
+      <div>
+        <h3 class="h3">The cost is large, and it grows when the lender is strict</h3>
+        <p>A lender with only the application form refuses 16.1% of the good borrowers a fully informed lender approves at a 5% bad rate. At 3%, it refuses 35.5%. The second dataset, split by time, gives almost the same numbers: 17.6% and 37.7%. Across three seeds the spread is at most 1.2 points.</p>
+        <img src="assets/fig_ae.svg" alt="Avoidable exclusion by tier and target bad rate for both datasets" class="fig">
+      </div>
+    </article>
+
+    <article class="finding">
+      <div class="num">2</div>
+      <div>
+        <h3 class="h3">What a data source is worth depends on what it contains</h3>
+        <p>On Home Credit, three external-score columns carry 47.5% of the gain, about as much as the three history tables together. On CRMS, the external data add almost nothing (2.9%), and the credit bureau and the lender's own records carry the gain. A purchased score is only as good as what the vendor sells.</p>
+        <img src="assets/fig_shapley.svg" alt="Shapley shares of each information source" class="fig">
+      </div>
+    </article>
+
+    <article class="finding">
+      <div class="num">3</div>
+      <div>
+        <h3 class="h3">Young applicants carry the cost, even at the same true risk</h3>
+        <p>Choose a dataset and a lender below. Groups are compared within bands of full-information risk, so the gap is not explained by young people being riskier.</p>
+        <div class="mt-5 flex flex-wrap gap-6 items-end">
+          <div><p class="ctl-label">Dataset</p><div class="seg" id="ageDs"><button data-v="hc" class="on">Home Credit</button><button data-v="crms">CRMS</button></div></div>
+          <div><p class="ctl-label">Lender</p><div class="seg" id="ageTier"><button data-v="a0" class="on">Form only</button><button data-v="b">+ Earlier applications</button><button data-v="c">+ Full history</button></div></div>
+        </div>
+        <svg id="ageChart" viewBox="0 0 640 260" class="w-full h-auto mt-5 border border-rule bg-white" role="img" aria-label="Same-risk avoidable exclusion by age band"></svg>
+        <p class="mt-3 text-sm text-muted" id="ageNote"></p>
+      </div>
+    </article>
+
+    <article class="finding">
+      <div class="num">4</div>
+      <div>
+        <h3 class="h3">Hiding data is not the same as really lacking it</h3>
+        <p>Many studies imitate thin-file applicants by hiding data from applicants who have it. Applicants with no bureau record default more often (10.3% vs 7.8% on Home Credit) and are two to three times worse calibrated than masking predicts, on both datasets. On CRMS, masking also overstates how well they are ranked. The error can go either way, so models for thin-file segments should be validated on real thin-file applicants.</p>
+        <img src="assets/fig_masking.svg" alt="Masking test: real thin-file groups against masked samples" class="fig">
+      </div>
+    </article>
+
+    <article class="finding">
+      <div class="num">5</div>
+      <div>
+        <h3 class="h3">A portfolio guarantee is not a group guarantee</h3>
+        <p>A conformal rule kept the overall bad rate at 4.96% against a 5% target, but it reached 7.4% for applicants under 25 and 5.5% for partial-file applicants. Running the rule separately for each information pattern (thick, partial, thin) brings partial files back to 5.1% without using any protected attribute. Splitting by age would also restore the target, but it would cut young approvals from 74.9% to 57.0% and treat people differently by age.</p>
+        <div class="overflow-x-auto mt-5">
+          <table class="tbl">
+            <thead><tr><th>Group</th><th>Pooled rule: bad rate</th><th>Goods approved</th><th>Per-group rule: bad rate</th><th>Goods approved</th></tr></thead>
+            <tbody id="guarRows"></tbody>
+          </table>
+        </div>
+        <p class="text-xs text-muted mt-2">Home Credit, target 5%. Highlighted = the whole 95% interval lies above the target.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ============ BUYING ============ -->
+<section id="buying" class="border-t border-rule bg-white">
+  <div class="mx-auto max-w-6xl px-5 py-16">
+    <p class="label">5 · Deciding what to buy</p>
+    <h2 class="h2 max-w-3xl">Buy the cheap score first, and the bureau report only where it still matters</h2>
+    <p class="mt-3 max-w-3xl text-ink/75 text-[15px]">A lender starts with the form. It can buy an external score (cost 0.02 per query) and a bureau report (0.04), measured against the profit on one good loan. The bad rate is held at exactly the target. Move the sliders to build an "information ladder" and compare it with buying full information directly.</p>
+
+    <div class="mt-8 grid lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-4 space-y-6">
+        <div><p class="ctl-label">Dataset</p><div class="seg" id="ladDs"><button data-v="hc" class="on">Home Credit</button><button data-v="crms">CRMS</button></div></div>
+        <div>
+          <label class="ctl-label flex justify-between" for="q1">Step 1: buy external score for <span id="q1v" class="mono"></span></label>
+          <input type="range" id="q1" min="0" max="5" step="1" value="3" class="w-full">
+          <p class="text-xs text-muted">of applicants, those nearest the cutoff</p>
+        </div>
+        <div>
+          <label class="ctl-label flex justify-between" for="q2">Step 2: buy bureau report for <span id="q2v" class="mono"></span></label>
+          <input type="range" id="q2" min="0" max="5" step="1" value="2" class="w-full">
+          <p class="text-xs text-muted">of applicants, chosen among step-1 applicants still near the cutoff</p>
+        </div>
+        <div class="grid grid-cols-2 border border-rule divide-x divide-rule">
+          <div class="stat"><p>Spend per applicant</p><b id="lSpend"></b></div>
+          <div class="stat"><p>Good borrowers approved</p><b id="lGoods"></b></div>
+        </div>
+        <p class="text-sm text-ink/80" id="lSentence"></p>
+      </div>
+      <div class="lg:col-span-8">
+        <svg id="ladChart" viewBox="0 0 640 340" class="w-full h-auto border border-rule" role="img" aria-label="Good borrowers approved against query spend"></svg>
+        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+          <span><i class="sw bg-lost"></i>Your ladder</span>
+          <span><i class="sw bg-accent"></i>Buy full information, nearest the cutoff</span>
+          <span><i class="sw bg-[#8a8580]"></i>Buy full information, learned value of information (EVI)</span>
+          <span><i class="sw bg-[#d6d3d1]"></i>Other ladder settings</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-12 grid md:grid-cols-3 gap-8 text-[15px] leading-relaxed">
+      <div><h3 class="h3">Targeted beats everyone</h3><p class="text-ink/80">On Home Credit, the best targeted policy earns 601 per 1,000 applicants against 581 when everyone is queried and 540 when no one is. This holds for every loss and cost setting we tried.</p></div>
+      <div><h3 class="h3">The ladder is cheapest</h3><p class="text-ink/80">At a spend of 0.014 per applicant the ladder approves 85.9% of good borrowers, against about 81.8% for direct buying. Full information for everyone gives 88.4% at four times the cost.</p></div>
+      <div><h3 class="h3">Learned targeting helps when gains differ</h3><p class="text-ink/80">The learned value-of-information rule ties the simple near-cutoff rule on Home Credit (52.1% vs 51.1% of the gap at 20% queried) and beats it on CRMS (63.6% vs 51.3%, all five resamples).</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ METHOD ============ -->
+<section id="method" class="border-t border-rule">
+  <div class="mx-auto max-w-6xl px-5 py-16">
+    <p class="label">6 · Method</p>
+    <h2 class="h2 max-w-3xl">One pipeline, run unchanged on both datasets</h2>
+    <ol class="mt-8 pipeline">
+      <li><span>1</span><div><b>Raw data.</b> Home Credit Default Risk: 7 CSV tables, 307,507 applicants. CRMS: 32 Parquet files, a 35% sample of 534,331 cases with a week index.</div></li>
+      <li><span>2</span><div><b>Five information sources.</b> Every column is assigned to APP, EXT, BUR, PREV or BEH. Many-row tables are summarised per applicant. A leak check keeps history columns out of the form. Each applicant gets a cohort flag.</div></li>
+      <li><span>3</span><div><b>Information lattice.</b> 16 XGBoost models, one per combination of the four optional sources. Scores are out-of-fold (Home Credit) or out-of-time (CRMS).</div></li>
+      <li><span>4</span><div><b>Calibration and cutoffs.</b> Isotonic regression turns scores into probabilities. For each target bad rate, the cutoff is set on a calibration half and results are read on a separate test half.</div></li>
+      <li><span>5</span><div><b>Three analyses.</b> (a) Avoidable exclusion, exact Shapley values, same-risk incidence and the masking test. (b) Conformal bad-rate guarantee, pooled and per group. (c) Policies for buying information on one calibrated scale.</div></li>
+      <li><span>6</span><div><b>Evaluation.</b> Everything at a fixed bad rate, with 95% bootstrap intervals, three seeds, five re-splits or resamples, and full replication on CRMS.</div></li>
+    </ol>
+
+    <div class="mt-14 grid md:grid-cols-2 gap-10">
+      <div>
+        <h3 class="h3">The data</h3>
+        <table class="tbl mt-3">
+          <thead><tr><th></th><th>Home Credit Default Risk</th><th>CRMS (35% sample)</th></tr></thead>
+          <tbody>
+            <tr><td>Applicants</td><td>307,507</td><td>534,331</td></tr>
+            <tr><td>Bad loans</td><td>8.07%</td><td>3.12%</td></tr>
+            <tr><td>Thick file</td><td>81.1%</td><td>76.2%</td></tr>
+            <tr><td>Partial file</td><td>18.1%</td><td>18.8%</td></tr>
+            <tr><td>Natural thin file</td><td>0.8%</td><td>5.0%</td></tr>
+            <tr><td>Split</td><td>5-fold, random</td><td>By week (60 / 20 / 20)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3 class="h3">How the design evolved</h3>
+        <ol class="timeline mt-3">
+          <li><b>Initial plan.</b> Three tiers and "does more data raise AUC?" Already answered on the same data, and external scores hid the effect. Split into five sources and switched the outcome to approvals.</li>
+          <li><b>Model-centred extension.</b> A "lender instinct" layer, adversarial training and voting rules. The signal was real but small; a stricter cutoff did better. Dropped.</li>
+          <li><b>Measurement and decisions.</b> Same-risk incidence, masking test, group guarantee, information buying, replication. The first buying rule broke the bad-rate target.</li>
+          <li><b>Final design.</b> One calibrated scale for buying, value-of-information targeting, the ladder, three seeds and a column-level mapping for CRMS.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="mt-14">
+      <h3 class="h3">Limitations</h3>
+      <ul class="mt-3 grid md:grid-cols-2 gap-x-10 gap-y-2 text-[15px] text-ink/80 list-disc pl-5">
+        <li>Outcomes exist only for approved loans, so the true cost among all applicants may be larger.</li>
+        <li>The Home Credit label means payment difficulty, not the banks' 90-days-late default.</li>
+        <li>CRMS columns were mapped to sources by rules; a few may be misassigned.</li>
+        <li>The CRMS test weeks default less than the calibration weeks, so realised bad rates fall below target.</li>
+        <li>Query costs and losses are assumptions, varied over a wide range.</li>
+        <li>The gaming test is simulated; there are no fraud labels.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PAPER ============ -->
+<section id="paper" class="border-t border-rule bg-white">
+  <div class="mx-auto max-w-6xl px-5 py-16 grid md:grid-cols-12 gap-10">
+    <div class="md:col-span-4">
+      <p class="label">7 · Paper and code</p>
+      <h2 class="h2">Read, reproduce, reuse</h2>
+    </div>
+    <div class="md:col-span-8 space-y-6 text-[15px]">
+      <p class="text-ink/80">The manuscript, both notebooks and the result workbooks are in the repository. Both datasets are public on Kaggle. The notebooks run on the free tier of Google Colab and cache every expensive step.</p>
+      <ul class="divide-y divide-rule border-y border-rule">
+        <li class="py-3 flex justify-between gap-4"><a href="paper.pdf" class="underline underline-offset-4">The Cost of Missing Information in Credit Scoring (manuscript, PDF)</a><span class="text-muted text-sm">21 pages</span></li>
+        <li class="py-3 flex justify-between gap-4"><span>01_home_credit_default_risk.ipynb</span><span class="text-muted text-sm">main study</span></li>
+        <li class="py-3 flex justify-between gap-4"><span>02_crms_replication.ipynb</span><span class="text-muted text-sm">out-of-time replication</span></li>
+        <li class="py-3 flex justify-between gap-4"><a href="https://www.kaggle.com/competitions/home-credit-default-risk" class="underline underline-offset-4">Home Credit Default Risk data</a><span class="text-muted text-sm">Kaggle, 2018</span></li>
+        <li class="py-3 flex justify-between gap-4"><a href="https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability" class="underline underline-offset-4">Home Credit Credit Risk Model Stability data</a><span class="text-muted text-sm">Kaggle, 2024</span></li>
+      </ul>
+      <div>
+        <p class="ctl-label">Cite</p>
+        <pre class="mono text-xs bg-paper border border-rule p-4 overflow-x-auto" id="bib">@unpublished{hasan2026scarcity,
+  title  = {The Cost of Missing Information in Credit Scoring: Measuring
+            Avoidable Exclusion of Creditworthy Borrowers and Deciding
+            When to Buy More Data},
+  author = {Hasan, Md. Sakib and others},
+  year   = {2026},
+  note   = {Manuscript under review}
+}</pre>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="border-t border-rule">
+  <div class="mx-auto max-w-6xl px-5 py-8 text-sm text-muted flex flex-col md:flex-row justify-between gap-2">
+    <p>Md. Sakib Hasan · Dhaka, Bangladesh</p>
+    <p>Results from the final run (v4.1). Data: Home Credit Group via Kaggle.</p>
+  </div>
+</footer>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

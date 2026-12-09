@@ -1,0 +1,645 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage[font=small,labelfont=bf,labelsep=period,skip=4pt]{caption}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,shapes.misc}
+\usepackage{lineno}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape}{\thesubsubsection.}{0.5em}{}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{document}
+\linenumbers
+
+\begin{center}
+{\LARGE\bfseries The Cost of Missing Information in Credit Scoring:\\[2pt] Measuring Avoidable Exclusion of Creditworthy Borrowers\\[2pt] and Deciding When to Buy More Data\par}
+\vspace{14pt}
+{\large \rule{0pt}{14pt}\par}
+\vspace{2pt}
+{\small \rule{0pt}{10pt}\par}
+{\small Corresponding author: \rule{0pt}{10pt}\par}
+\end{center}
+\vspace{6pt}
+
+\begin{abstract}
+\noindent Many people are refused credit because the lender knows too little about them, not because they are risky. This paper measures that cost. We define \emph{avoidable exclusion}: the share of good borrowers who are rejected with limited information but would be approved with full information at the same portfolio bad rate. We build five information sources (application form, external scores, credit bureau, earlier applications with the lender, and repayment behaviour) and train gradient-boosted models on all 16 combinations of the four optional sources. Each source is then valued with exact Shapley values. On the Home Credit Default Risk data (307,507 applicants), a lender that sees only the application form rejects 16.1\% of the good borrowers that a fully informed lender approves at a 5\% bad rate. At a 3\% bad rate the loss rises to 35.5\%. Full information is worth 13.5 points of approvals, while a better model is worth only 3.0 points. The cost falls hardest on young applicants: at the same true risk, applicants under 25 lose 26.8\% of approvals, against 8.6\% for those over 50. These findings replicate on a second dataset, Home Credit Credit Risk Model Stability, with an out-of-time split. We also show that simulating thin files by hiding data from thick-file applicants misjudges real applicants with no bureau file, and that a portfolio bad-rate guarantee can break inside groups. Finally, we study when a lender should buy more information. A two-step information ladder (external score first, bureau report second) recovers most of the lost approvals at about a quarter of the cost of buying all data for every applicant.
+
+\vspace{6pt}
+\noindent\textbf{Keywords:} credit scoring; financial inclusion; thin-file borrowers; value of information; Shapley value; avoidable exclusion; calibration; conformal selection
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+Access to credit shapes what households can do. A small loan can pay for a phone, a motorbike, a school fee or the stock of a small shop. It can also carry a family through a medical bill or a bad harvest. Yet credit is not shared evenly. In 2021, about 1.4 billion adults in the world had no account at a bank or a mobile money provider \citep{findex2022}. Many more have an account but no usable credit record. In most countries, the people without a record are young adults, informal workers, migrants and people who have simply never borrowed before.
+
+Lenders decide who gets credit by estimating how likely each applicant is to default. This estimate is only as good as the information behind it. For an applicant with a long credit history, the lender can see how past loans were repaid. For an applicant with no history, the lender sees only what is written on the application form. With less information, the estimate is less certain. Good and bad applicants look more alike. A careful lender reacts by setting a stricter cutoff, so that losses stay under control. Some of the applicants who are turned away would have repaid in full. They are not rejected because they are risky. They are rejected because the lender does not know enough about them.
+
+This cost is easy to miss. A lender sees the loans it makes and the losses it suffers. It does not see the good customers it turned away. Regulators usually see approval rates by group, but they cannot tell whether a gap comes from real differences in risk or from differences in information. Researchers usually report accuracy measures such as the area under the ROC curve (AUC). A drop in AUC from 0.79 to 0.71 sounds small. It does not say how many people lose access to credit.
+
+Earlier work has shown that more information makes credit scores more accurate. Alternative data such as mobile phone records, digital footprints and app transactions improve prediction for people with thin files \citep{bjorkegren2020,berg2020,oskarsdottir2019,chioda2024}. On the public Home Credit dataset, \citet{hlongwane2024} report that removing alternative data lowers the AUC from 0.794 to 0.751. \citet{blattner2021} go further. Using US credit reports, they show that credit scores are noisier for minority and low-income groups, mainly because their files are thin. They estimate that making scores equally precise would cut approval gaps by about half.
+
+These studies answer one question: does more information improve accuracy? For lenders, regulators and the people who apply for loans, four practical questions remain open.
+
+\begin{enumerate}[label=(\roman*)]
+\item \textbf{How large is the cost in approvals?} How many good borrowers does a lender actually reject because of missing information, once the lender's risk appetite is held fixed?
+\item \textbf{Who bears the cost?} Are some groups hit harder, and is this because they are riskier or because the lender knows less about them?
+\item \textbf{Can thin files be simulated?} Many studies hide data from applicants who have it, to imitate applicants who do not. Is this a valid way to study real thin-file applicants?
+\item \textbf{What should a lender do?} Information is not free. A bureau report or an external score costs money for every query. For whom is it worth buying, and how much of the lost approval does it recover?
+\end{enumerate}
+
+This paper answers these questions with public data and a fully reproducible pipeline. Our central measure is \emph{avoidable exclusion} (AE). It is the share of good borrowers who are rejected by a lender with limited information but approved by a lender with full information, when both lenders keep the same bad rate in their approved portfolio. Because the bad rate is held fixed, the two lenders take the same risk. Any good borrower who is approved by one and rejected by the other is lost purely because of missing information. The measure is stated in approvals, which is what lenders and regulators care about.
+
+We build five information sources that match the choices a real lender faces: the application form, external scores bought from data vendors, the credit bureau, the applicant's earlier applications with the same lender, and the applicant's repayment record on earlier loans. We train one model for each of the 16 combinations of the four optional sources. This lets us compute exact Shapley values \citep{shapley1953}, which divide the total value of information fairly among the sources. We then compare groups at the same true risk, test whether masking reproduces real thin files, check whether a bad-rate guarantee holds inside groups, and compare rules for buying extra information for some applicants only. All analyses run on the Home Credit Default Risk dataset and are replicated on the larger Home Credit Credit Risk Model Stability dataset with a split over time.
+
+The results are clear. A lender that sees only the application form rejects 16.1\% of the good borrowers that a fully informed lender would approve at a 5\% bad rate. A stricter lender, at a 3\% bad rate, rejects 35.5\%. Full information is worth 13.5 percentage points of approvals, while replacing a logistic-regression scorecard with gradient boosting is worth only 3.0 points. The cost falls hardest on the young. Even when compared at the same true risk, applicants under 25 lose about three times as many approvals as applicants over 50. The same patterns appear on the second dataset. Masking turns out to be a poor proxy for real thin files: applicants with no bureau record are worse calibrated than masking predicts, on both datasets. A guarantee that holds for the whole portfolio breaks for young and partial-file applicants. Finally, a simple two-step \emph{information ladder}, which buys a cheap external score first and a bureau report only where the decision is still unclear, recovers most of the lost approvals at about a quarter of the cost of buying everything.
+
+This paper makes five contributions.
+
+\begin{enumerate}
+\item It defines avoidable exclusion, a decision-level measure of the cost of missing information, and decomposes it by source with exact Shapley values.
+\item It measures who bears this cost at the same true risk, which separates the effect of missing information from differences in risk between groups.
+\item It tests, for the first time on public data, whether masking is a valid proxy for real thin-file applicants, and shows that it is not for calibration.
+\item It shows that a portfolio bad-rate guarantee can fail inside groups, and that grouping by information pattern repairs it without using protected attributes.
+\item It compares practical rules for buying information at a fixed bad rate and net of cost, and introduces the information ladder. All results are replicated out of time, and the code is released.
+\end{enumerate}
+
+The rest of the paper is organised as follows. Section~\ref{sec:related} reviews related work and states the research gaps. Section~\ref{sec:concepts} defines the key concepts. Section~\ref{sec:data} describes the two datasets and how they were made comparable. Section~\ref{sec:method} describes the method. Section~\ref{sec:results} reports the results. Section~\ref{sec:discussion} discusses them, Section~\ref{sec:limits} lists the limitations and Section~\ref{sec:conclusion} concludes.
+
+%=====================================================================
+\section{Background and related work}\label{sec:related}
+%=====================================================================
+
+\subsection{Credit scoring and model choice}
+Credit scoring estimates the probability that an applicant will default \citep{thomas2017}. Logistic-regression scorecards were the industry standard for decades and remain common because they are easy to explain. Large benchmark studies show that ensembles of decision trees often rank applicants better \citep{lessmann2015}. Deep learning has not shown a clear advantage on tabular credit data \citep{gunnarsson2021}. Gradient boosting, for example XGBoost \citep{chen2016}, is now a strong and widely used baseline. Most of this literature compares models on the same data. It rarely asks how much the data itself is worth.
+
+\subsection{Information scarcity and financial inclusion}
+A growing literature studies people with little or no credit history. \citet{blattner2021} link US credit reports to mortgage outcomes and show that scores are less precise for minority and low-income groups, mainly because their files are thin. \citet{dimaggio2022} show that a fintech lender using alternative data approves creditworthy borrowers that traditional scores miss. \citet{chioda2024} show that transaction data from a delivery app predicts default for Mexican borrowers with no credit history. \citet{oskarsdottir2019}, \citet{bjorkegren2020} and \citet{berg2020} report similar gains from mobile phone data and digital footprints. \citet{worldbank2024} reviews the use of alternative data and its risks. These studies use private data, so others cannot repeat them. They also report gains in accuracy or profit, not the number of good borrowers who are wrongly refused.
+
+\subsection{Studies on the Home Credit data}
+The Home Credit Default Risk competition \citep{montoya2018} released a large public dataset with several linked tables. \citet{hlongwane2024} group its features into traditional and alternative data. They report an AUC of 0.794 with all data and 0.751 without alternative data. \citet{yang2026} build a graph neural network on the same tables and report 0.782. These studies report AUC only. They do not study calibration, approvals, thin-file groups or fairness.
+
+\subsection{Measuring the value of information}
+The value of information is a classic idea in decision analysis \citep{howard1966}. In machine learning, two kinds of methods are used. Attribution methods such as SHAP \citep{lundberg2017} explain what a trained model relies on. Retraining methods measure what a feature is worth if it is never collected. SAGE \citep{covert2020} and SPVIM \citep{williamson2020} use Shapley values over feature subsets for this purpose. Active feature acquisition studies which features to buy for which instance \citep{saar2009}. To our knowledge these tools have not been used to price credit bureau data or external scores in terms of approvals.
+
+\subsection{Calibration, fairness and guarantees}
+A cutoff on predicted risk only works if the predictions are calibrated \citep{zadrozny2002}. Fairness research in credit scoring usually groups people by protected attributes such as gender or race \citep{kozodoi2022,fuster2022}. Conformal methods give distribution-free guarantees. \citet{jin2023} show how to select candidates while controlling the expected share of wrong selections. In lending, this share is the bad rate of the approved portfolio. Mondrian conformal methods give the same guarantee inside each group \citep{vovk2005}. Finally, outcomes are observed only for approved loans, which creates sampling bias \citep{banasik2003,kozodoi2025}.
+
+\subsection{Research gaps and questions}
+Table~\ref{tab:prior} lists the closest prior work and what it leaves open.
+
+\begin{table}[ht]
+\centering\small
+\caption{Closest prior work.}\label{tab:prior}
+\begin{tabularx}{\textwidth}{L{3.1cm}L{2.6cm}YY}
+\toprule
+Study & Data & What it shows & What it leaves open\\
+\midrule
+\citet{hlongwane2024} & Home Credit (public) & Alternative data raises AUC from 0.751 to 0.794 & No approvals, calibration, thin files or fairness\\
+\citet{yang2026} & Home Credit (public) & Graph model reaches AUC 0.782 & Same as above\\
+\citet{blattner2021} & US credit reports (private) & Thin files make scores noisy; costs fall on under-served groups & Not reproducible; no value per source\\
+\citet{chioda2024} & Mexican fintech (private) & App data predicts default with no credit history & Not reproducible; no comparison of sources\\
+\citet{kozodoi2022} & Several credit datasets & Fairness criteria and their profit cost & Groups by protected attribute, not by information\\
+\citet{jin2023} & Hiring, drug discovery & Selection with a guaranteed error share & Not applied to credit or to buying information\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+From this review we draw five gaps. First, the cost of missing information is reported as lost accuracy, not as good borrowers wrongly refused. Second, disparities are rarely measured at the same true risk, so ``riskier group'' and ``less information'' are mixed up. Third, no study checks whether hiding data from thick-file applicants reproduces real thin-file applicants. Fourth, bad-rate guarantees are not checked inside groups defined by information. Fifth, there is no public, reproducible study of when a lender should buy more information. Table~\ref{tab:rq} states the research questions that follow.
+
+\begin{table}[ht]
+\centering\small
+\caption{Research questions.}\label{tab:rq}
+\begin{tabularx}{\textwidth}{lY}
+\toprule
+RQ & Question\\
+\midrule
+RQ1 & How much is each information source worth, alone and in combination?\\
+RQ2 & How many good borrowers are rejected only because information is missing, and who are they, at the same true risk?\\
+RQ3 & Does masking data from thick-file applicants reproduce real thin-file applicants?\\
+RQ4 & Does a portfolio bad-rate guarantee also hold inside groups?\\
+RQ5 & For whom should a lender buy more information, and how much of the lost approval does it recover at the same bad rate and net of cost?\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Key concepts}\label{sec:concepts}
+%=====================================================================
+
+\paragraph{Applicants and borrowers.} An applicant is a person who asks for a loan. If the loan is approved, the person becomes a borrower. Our data contain only approved loans, so every person in the data is a borrower whose repayment we observe.
+
+\paragraph{Good and bad borrowers.} A bad borrower (label 1) had payment difficulties on the loan; a good borrower (label 0) did not. In Home Credit Default Risk, ``bad'' means the client was late by more than an undisclosed number of days on at least one of the first instalments. This is a broader event than the 90-days-past-due default used by banks.
+
+\paragraph{Probability of default, cutoff and bad rate.} A model gives each applicant a probability of default (PD). The PD is \emph{calibrated} when, among applicants with a PD of 5\%, about 5\% are in fact bad. The lender approves every applicant whose PD is below a cutoff. The \emph{approval rate} is the share approved; the \emph{bad rate} is the share of approved loans that turn out bad. A lower cutoff gives a lower bad rate but fewer approvals. Throughout the paper we fix the bad rate and compare how many good borrowers each lender approves. This keeps every comparison at the same level of risk.
+
+\paragraph{Information sources and tiers.} We group all available data into five sources (Table~\ref{tab:sources}). The application form (APP) is always available. The four optional sources give $2^4 = 16$ combinations. Five combinations are named tiers (Figure~\ref{fig:concepts}a): A0 (form only), A+ (form and external scores), B (form and earlier applications), C (form, bureau, earlier applications and repayment behaviour) and Full (all five sources).
+
+\begin{table}[ht]
+\centering\small
+\caption{Information sources.}\label{tab:sources}
+\begin{tabularx}{\textwidth}{L{3.3cm}lYL{3.2cm}}
+\toprule
+Source & Code & Content & Who holds it\\
+\midrule
+Application form & APP & Income, loan amount, family, job, housing, age & Always available\\
+External scores & EXT & Ready-made scores from outside data providers & Bought from a vendor\\
+Credit bureau & BUR & Loans with other lenders and their repayment status & Bought from the bureau\\
+Earlier applications & PREV & Past applications to the same lender, approved or refused & The lender's own data\\
+Repayment behaviour & BEH & Instalment-by-instalment payments on past loans with the lender & The lender's own data\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Thick, partial and thin files.} We group applicants by the history that exists for them (Figure~\ref{fig:concepts}b). A \emph{thick-file} applicant has both a bureau record and earlier applications with the lender. A \emph{partial-file} applicant has only one of the two. A \emph{natural thin-file} applicant has neither. ``Natural'' means the data really do not exist. This differs from \emph{masking}, where a researcher hides data that do exist in order to imitate a thin file.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\small, cell/.style={draw=black!60, minimum width=1.05cm, minimum height=0.55cm}, on/.style={cell, fill=black!70}, off/.style={cell, fill=white}]
+% panel a
+\node[anchor=west,font=\small\bfseries] at (-1.6,3.55) {(a) Information tiers};
+\foreach \s [count=\i] in {APP,EXT,BUR,PREV,BEH} \node[font=\footnotesize] at (\i*1.05-0.2,3.05) {\s};
+\foreach \t/\v [count=\j] in {A0/10000, A+/11000, B/10010, C/10111, Full/11111}{
+  \node[anchor=east,font=\footnotesize] at (0.25,3.05-\j*0.6) {\t};
+  \foreach \k in {1,...,5}{
+    \pgfmathsetmacro{\bit}{int(mod(floor(\v/10^(5-\k)),10))}
+    \ifnum\bit=1 \node[on] at (\k*1.05-0.2,3.05-\j*0.6) {}; \else \node[off] at (\k*1.05-0.2,3.05-\j*0.6) {}; \fi
+  }
+}
+\node[anchor=north west,font=\footnotesize,text width=5.6cm] at (-1.6,-0.35) {Filled cell = source available to the lender. APP is always present; the four optional sources give 16 combinations, of which five are named tiers.};
+% panel b
+\begin{scope}[xshift=8.3cm]
+\node[anchor=west,font=\small\bfseries] at (-1.7,3.55) {(b) File-thickness cohorts};
+\node[font=\footnotesize] at (1.35,3.2) {Has bureau record};
+\node[font=\footnotesize] at (0.3,2.78) {Yes}; \node[font=\footnotesize] at (2.4,2.78) {No};
+\node[font=\footnotesize,rotate=90] at (-1.75,1.15) {Has earlier applications};
+\node[font=\footnotesize] at (-1.15,1.85) {Yes}; \node[font=\footnotesize] at (-1.15,0.45) {No};
+\node[draw, fill=black!15, minimum width=2cm, minimum height=1.3cm, align=center, font=\footnotesize] at (0.3,1.85) {\textbf{Thick}\\HC 81.1\%\\CRMS 76.2\%};
+\node[draw, fill=black!5, minimum width=2cm, minimum height=1.3cm, align=center, font=\footnotesize] at (2.4,1.85) {\textbf{Partial}};
+\node[draw, fill=black!5, minimum width=2cm, minimum height=1.3cm, align=center, font=\footnotesize] at (0.3,0.45) {\textbf{Partial}};
+\node[draw, fill=white, minimum width=2cm, minimum height=1.3cm, align=center, font=\footnotesize] at (2.4,0.45) {\textbf{Natural thin}\\HC 0.8\%\\CRMS 5.0\%};
+\node[anchor=north west,font=\footnotesize,text width=5.6cm] at (-1.7,-0.35) {Partial files (either cell) make up 18.1\% of Home Credit (HC) and 18.8\% of the CRMS sample.};
+\end{scope}
+\end{tikzpicture}
+\caption{The two ways of describing information used in the paper. (a) Which sources each named tier holds. (b) How applicants are grouped by the history that really exists for them.}\label{fig:concepts}
+\end{figure}
+
+\paragraph{Avoidable exclusion.} Let $S$ be an information set and $F$ the full set. Each lender chooses its own cutoff so that its approved portfolio has the same target bad rate $b$. Avoidable exclusion is the share of good borrowers who are rejected under $S$ but approved under $F$:
+\begin{equation}
+\mathrm{AE}(S,b) = \Pr\big(\text{rejected under } S,\ \text{approved under } F \,\big|\, \text{good borrower}\big).
+\end{equation}
+AE is zero for the full-information lender by definition. It counts people who are refused only because the lender knew less.
+
+\paragraph{Same-risk incidence.} A group can lose more simply because more of its members are close to the cutoff. To separate this from a pure information effect, we sort good borrowers into ten bands of full-information PD. We compute AE inside each band and average the bands with the same weights for every group. Groups are thus compared at the same true risk.
+
+\paragraph{Shapley value of a source.} Let $v(T)$ be the value of a set $T$ of optional sources, for example the reduction in AE compared with the form alone. The Shapley value of source $k$ is its average added value over all orders in which sources can be added \citep{shapley1953}:
+\begin{equation}
+\phi_k = \sum_{T\subseteq K\setminus\{k\}} \frac{|T|!\,(|K|-|T|-1)!}{|K|!}\,\big[v(T\cup\{k\}) - v(T)\big],\qquad K=\{\text{EXT},\text{BUR},\text{PREV},\text{BEH}\}.
+\end{equation}
+Because all 16 models are trained, the sum is exact.
+
+%=====================================================================
+\section{Data}\label{sec:data}
+%=====================================================================
+
+\subsection{Main dataset: Home Credit Default Risk}
+Home Credit is an international consumer lender that serves many people with little or no banking history. Its Default Risk dataset was released in 2018 \citep{montoya2018}. We chose it for four reasons. First, it separates information sources: its seven linked tables each match a real source a lender would hold, so the tiers match real business choices. Second, it contains three external-score columns, which let us price a purchased score separately from credit history. Third, it is large and public, with 307,507 labelled applicants, so results have narrow confidence intervals and anyone can repeat them. Fourth, it is the dataset used by the closest prior work \citep{hlongwane2024,yang2026}, so our results can be compared with theirs.
+
+The label is 1 for 24,825 applicants (8.07\%). The data have no application dates, so we use random splits. The natural thin-file cohort is small, with 2,470 applicants and 180 bad loans (0.8\%), so for the masking test we also use the larger partial-file groups.
+
+\subsection{Replication dataset: Home Credit Credit Risk Model Stability}
+In 2024 Home Credit released a second, larger dataset designed to study stability over time \citep{herman2024}. We refer to it as CRMS. It has about 1.53 million cases, a default rate of about 3.1\% and a week index. It comes as 32 Parquet files. Depth-0 files hold one row per case; depth-1 files hold many rows per case, such as past loans. We do not use depth-2 files. To fit within 12 GB of memory, we keep a random 35\% sample of cases (534,331 cases with 16,650 bad loans, 3.12\%). CRMS has a usable natural thin-file cohort: 26,909 cases with 700 bad loans (5.0\%). We use CRMS to test whether our findings survive a different period, a different feature set and a split over time.
+
+\subsection{Making the two datasets compatible}
+The two datasets use different tables and column names. We made them comparable in five steps.
+
+\begin{enumerate}
+\item \textbf{Same five sources.} Every column in both datasets is assigned to APP, EXT, BUR, PREV or BEH (Table~\ref{tab:mapping}).
+\item \textbf{Column-level mapping in CRMS.} Some CRMS files mix sources; for example, the main applicant file also holds counts of past applications and past days late. We therefore assign each column rather than each file. Keyword rules on the column descriptions come first. A leak check then moves any form column that is mostly empty for applicants without history, because such a column must be derived from history. In the final run the leak check moved 14 columns, and the form-only AUC fell from 0.794 to 0.717, close to the 0.712 on Home Credit. This suggests that the tiers now carry the same meaning on both datasets.
+\item \textbf{Same cohort definition.} Thick, partial and thin files are defined only from the bureau tables and the earlier-application tables in both datasets.
+\item \textbf{Same summaries.} Many-row tables are summarised per applicant (mean, maximum and row count). Dates become days before the decision. Yes/no fields become 1/0. Only records dated before the application are used, so there is no look-ahead.
+\item \textbf{Same pipeline.} After feature building, both datasets run through identical code for models, calibration, measures and tests.
+\end{enumerate}
+
+\begin{table}[ht]
+\centering\small
+\caption{How the tables of each dataset map to the five sources.}\label{tab:mapping}
+\begin{tabularx}{\textwidth}{lYY}
+\toprule
+Source & Home Credit Default Risk & CRMS\\
+\midrule
+APP & application\_train (form columns) & static\_0 (form columns); person\_1\\
+EXT & EXT\_SOURCE\_1, \_2, \_3 & Risk-assessment scores; tax registry tables a, b, c\\
+BUR & bureau; bureau\_balance; bureau enquiry counts & credit\_bureau\_a\_1; credit\_bureau\_b\_1; static\_cb\_0\\
+PREV & previous\_application & applprev\_1; past-application columns of static\_0\\
+BEH & installments\_payments; POS\_CASH\_balance; credit\_card\_balance & Days-late and instalment columns of static\_0; deposit, debit card and other account tables\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\caption{The two datasets as used.}\label{tab:datasets}
+\begin{tabularx}{\textwidth}{L{3.4cm}YY}
+\toprule
+ & Home Credit Default Risk & CRMS (35\% sample)\\
+\midrule
+Applicants & 307,507 & 534,331\\
+Bad loans & 24,825 (8.07\%) & 16,650 (3.12\%)\\
+Thick file & 249,503 (81.1\%) & 407,052 (76.2\%)\\
+Partial file & 55,534 (18.1\%) & 100,370 (18.8\%)\\
+Natural thin file & 2,470 (0.8\%) & 26,909 (5.0\%)\\
+Split & 5-fold cross-validation; out-of-fold set halved into calibration and test sets & First 60\% of weeks for training, next 20\% for calibration, last 20\% for testing\\
+Groups for audit & Age, gender and income type from the form & Age and gender from the applicant row of person\_1\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Method}\label{sec:method}
+%=====================================================================
+
+\subsection{Overview of the pipeline}
+Figure~\ref{fig:arch} shows the final pipeline. The same code runs on both datasets; only the data-loading step differs. Each box states what the step does and what it passes on.
+
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[font=\footnotesize, node distance=4mm,
+  stp/.style={draw=black!70, rounded corners=2pt, fill=black!6, text width=3.9cm, align=left, inner sep=5pt},
+  desc/.style={draw=black!35, rounded corners=2pt, text width=10.2cm, align=left, inner sep=5pt},
+  out/.style={font=\scriptsize\itshape, text=black!65},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, black!70}]
+\node[desc] (d1) {\textbf{Home Credit Default Risk:} 7 CSV tables, 307,507 applicants.\\ \textbf{CRMS:} 32 Parquet files; 35\% sample of 534,331 cases with a week index.};
+\node[desc, below=5mm of d1] (d2) {Each column is assigned to APP, EXT, BUR, PREV or BEH. Many-row tables are summarised per applicant (mean, maximum, count). Dates become days before the decision. A leak check keeps history columns out of APP.\\ \emph{Output:} one row per applicant, columns tagged by source, and a cohort flag (thick, partial, natural thin).};
+\node[desc, below=5mm of d2] (d3) {One model for each subset of \{EXT, BUR, PREV, BEH\}; APP is always included. Scores are out-of-fold (Home Credit, 5 folds) or out-of-time (CRMS, trained on the first 60\% of weeks).\\ \emph{Output:} an honest default score for every applicant under every information set.};
+\node[desc, below=5mm of d3] (d4) {Isotonic regression on the calibration set turns scores into PDs. For each target bad rate $b$, the cutoff is the highest PD that keeps the bad rate of approved loans at or below $b$.\\ \emph{Output:} approve/reject decisions for every information set and target.};
+\node[desc, below=8mm of d4] (d5) {Avoidable exclusion against the full-information lender; exact Shapley value of each source; avoidable exclusion by age, gender and cohort at the same true risk; real thin-file applicants vs 200 size-matched masked samples.};
+\node[desc, below=3mm of d5] (d6) {Conformal p-values and the Benjamini--Hochberg rule approve applicants with an expected bad rate of at most 5\%. Pooled rule vs a separate rule per group. Information pattern is used to decide; age and gender only to audit.};
+\node[desc, below=3mm of d6] (d7) {Start from the form-only PD. Buy extra data for a share of applicants chosen at random, nearest the cutoff, or by expected value of information (EVI); or follow the ladder (external score first, then bureau). One calibrated PD scale and one cutoff keep the portfolio bad rate at the target.};
+\node[desc, below=8mm of d7] (d8) {All numbers on the test set at a fixed bad rate: good borrowers approved, avoidable exclusion, net value after query costs. 95\% bootstrap intervals, three seeds, five re-splits or resamples, and full replication on CRMS.};
+\node[stp, left=6mm of d1] (s1) {\textbf{1. Raw data}};
+\node[stp, left=6mm of d2] (s2) {\textbf{2. Build five information sources}};
+\node[stp, left=6mm of d3] (s3) {\textbf{3. Train the information lattice}\\16 XGBoost models};
+\node[stp, left=6mm of d4] (s4) {\textbf{4. Calibrate and set cutoffs}};
+\node[stp, left=6mm of d5, fill=black!14] (s5) {\textbf{5a. Measure the cost}\\(RQ1--RQ3)};
+\node[stp, left=6mm of d6, fill=black!14] (s6) {\textbf{5b. Check the guarantee}\\(RQ4)};
+\node[stp, left=6mm of d7, fill=black!14] (s7) {\textbf{5c. Decide what to buy}\\(RQ5)};
+\node[stp, left=6mm of d8] (s8) {\textbf{6. Evaluate}};
+\draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (s5);
+\draw[arr] (s4.west) -- ++(-0.35,0) |- (s6.west);
+\draw[arr] (s4.west) -- ++(-0.35,0) |- (s7.west);
+\draw[arr] (s7.south) -- (s8.north);
+\foreach \i in {1,...,8} \draw[black!30, densely dotted] (s\i.east) -- (d\i.west);
+\node[draw=black!40, dashed, rounded corners=3pt, inner sep=3pt, fit=(s5)(d5)(s6)(d6)(s7)(d7)] (box) {};
+\node[anchor=south east, font=\scriptsize\itshape, text=black!60] at (box.north east) {three analyses use the same calibrated PDs};
+\end{tikzpicture}
+\caption{Final analysis pipeline, used unchanged for both datasets. Left: the steps. Right: what each step does and what it passes on. Steps 5a--5c use the same calibrated predictions, answer different research questions, and are all evaluated in step 6.}\label{fig:arch}
+\end{figure}
+
+\subsection{Models}
+Each information set is modelled with XGBoost \citep{chen2016} using histogram trees. Settings are the same for all 16 sets: learning rate 0.05, maximum depth 6, column sampling 0.5, row sampling 0.8, and early stopping on a 10\% hold-out of the training part. XGBoost handles missing values natively, so a missing source is simply empty. We do not oversample the bad class, because oversampling distorts calibration. We add three reference models. A logistic-regression scorecard on the full data shows what a traditional lender would achieve. A benchmark-grade XGBoost model with richer features checks that our models are competitive with published results. A mimicry test checks how easily self-reported fields can be gamed.
+
+\subsection{Splits and calibration}
+On Home Credit we use stratified 5-fold cross-validation, so every applicant receives an out-of-fold score. The out-of-fold set is then split at random into a calibration half and a test half. On CRMS we split by time: models train on the first 60\% of weeks, the next 20\% form the calibration set and the last 20\% form the test set. Scores are turned into PDs with isotonic regression fitted on the calibration set \citep{zadrozny2002}. Cutoffs are also chosen on the calibration set, and all reported numbers come from the test set. Confidence intervals come from 200 bootstrap samples \citep{efron1993}. Headline numbers are repeated with three seeds.
+
+\subsection{Measures for RQ1 and RQ2}
+For each information set we report AUC, PR-AUC, Brier score and expected calibration error (ECE, 15 bins; \citealp{naeini2015}). At target bad rates of 3\%, 5\% and 7\% (Home Credit) we report the share of good borrowers approved and the avoidable exclusion against the full-information lender. For CRMS the targets are 37.5\%, 62.5\% and 87.5\% of the calibration-period default rate (1.45\%, 2.41\% and 3.37\%). Shapley values are computed for both AUC and AE. Same-risk incidence is computed by age band, gender, income type and cohort.
+
+\subsection{Masking test for RQ3}
+For each kind of missing history, we take the applicants who really lack it. We then draw 200 random samples of thick-file applicants of the same size. Both are scored by the model that does not use the missing source. If masking were a good proxy, the real group's AUC and ECE would fall inside the range of the masked samples. We report the share of masked samples that do worse than the real group as a p-value. Calibration and test sets are both used, with cross-fitted calibration, to make the real groups as large as possible.
+
+\subsection{Bad-rate guarantee for RQ4}
+We use conformal selection \citep{jin2023}. Each test applicant receives a conformal p-value computed against the scores of known bad borrowers in the calibration set. The Benjamini--Hochberg procedure \citep{benjamini1995} at level $\alpha = 5\%$ then approves applicants while controlling the expected bad rate of the approved group. We compare a pooled rule with a Mondrian rule that runs the procedure separately in each group \citep{vovk2005}. Groups by age, gender and income type are used only to audit the result. Groups by information pattern (thick, partial or thin file) may also be used to decide, because a lender knows which data it holds and this is not a protected attribute.
+
+\subsection{Buying information for RQ5}
+A lender starts with the application form (tier A0). For some applicants it can buy more information (A+, C or Full) before deciding. Bought applicants are scored with the richer model and the rest with the form-only model. Both models are placed on one calibrated PD scale, and a single cutoff is tuned so that the whole portfolio meets the bad-rate target. To avoid an optimistic cutoff, the calibration inside the calibration set is cross-fitted. We compare three ways to choose whom to query. \emph{Random} queries a random share. \emph{Near the cutoff} queries the applicants whose form-only PD is closest to the cutoff. \emph{Expected value of information} (EVI) uses the shadow price of the bad-rate target. At a cutoff PD $t$, approving an applicant with PD $p$ is worth
+\begin{equation}
+u(p) = 1 - (1+\lambda)\,p, \qquad \lambda = \frac{1-t}{t},
+\end{equation}
+which is positive exactly when $p<t$. After buying, the lender approves only if $u$ is positive, so the value after buying is $\max\{0, u(p_{\text{new}})\}$. A gradient-boosted regression predicts the expected value after buying from what a form-only lender sees, and
+\begin{equation}
+\mathrm{EVI} = \mathbb{E}\big[\max\{0,u(p_{\text{new}})\}\,\big|\,\text{form}\big] - \max\{0, u(p_{\text{now}})\}.
+\end{equation}
+We also test an \emph{information ladder}. Step one buys the external score for a share $q_1$ of applicants nearest the cutoff. Step two buys the bureau report for a share $q_2$ who are still near the cutoff after step one. Query costs are set relative to the profit on one good loan: 0.02 for the external score and 0.04 for the bureau report. Earlier applications and repayment records are the lender's own data and cost nothing. Net value per 1,000 applicants equals good loans $\times\,1$ minus bad loans $\times\,4$ minus query costs. We re-price all results for losses of 2, 4 and 8 and for half and double the query costs. Because small differences in realised bad rate can decide a comparison, we also report good borrowers approved at exactly the target bad rate on the test set. Robustness is checked over five new calibration/test splits (Home Credit) or five bootstrap resamples of the test weeks (CRMS).
+
+\subsection{How the study design evolved}
+The study went through four design rounds (Table~\ref{tab:evolution}). We report them because several ideas were tested and dropped, and the reasons may help other researchers.
+
+\begin{table}[ht]
+\centering\small
+\caption{Evolution of the study design.}\label{tab:evolution}
+\begin{tabularx}{\textwidth}{L{2.6cm}YY}
+\toprule
+Round & Design & What we learned\\
+\midrule
+1. Initial plan & Three tiers (A, B, C) and the question ``does more information raise AUC?'' & This question was already answered on the same data, and external scores in tier A hid the effect. We split A into A0 and A+, moved to five sources and 16 combinations, and changed the outcome from AUC to approvals at a fixed bad rate.\\
+2. Model-centred extension & A ``lender instinct'' layer (how familiar, consistent and credible an applicant looks), an adversarial training round, and a panel of tier models with voting rules & The instinct signal was real but small. As a veto it was beaten by a simply stricter cutoff (80.3\% vs 83.3\% of good borrowers approved at a 4.35\% bad rate). Voting rules approved only 10--47\% of good borrowers. These parts were dropped.\\
+3. Measurement and decisions & Same-risk incidence, size-matched masking test, per-group guarantee, information buying, CRMS replication & The measurement results held. The first buying policy broke the bad-rate target when many applicants were queried, and the CRMS form tier still contained history columns.\\
+4. Final design & One calibrated PD scale for buying, EVI, the ladder, exact-bad-rate comparisons, three seeds, column-level CRMS mapping with a leak check & All buying policies hold the target, and the main results replicate on CRMS.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Results}\label{sec:results}
+%=====================================================================
+
+\subsection{RQ1: What each information source is worth}
+Table~\ref{tab:tiers} shows discrimination and calibration for the five named tiers. On both datasets the full-information model is best. Calibration error stays below 0.006 for every tier, so comparisons of approvals are fair.
+
+\begin{table}[ht]
+\centering\small
+\caption{Tier performance on the evaluated set, with 95\% bootstrap intervals. Across three seeds AUC changes by at most 0.0015.}\label{tab:tiers}
+\begin{tabular}{llcccc}
+\toprule
+ & & \multicolumn{2}{c}{Home Credit} & \multicolumn{2}{c}{CRMS}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Tier & Information & AUC & ECE & AUC & ECE\\
+\midrule
+A0 & Form only & 0.712 [0.709, 0.715] & 0.0013 & 0.717 [0.710, 0.723] & 0.0029\\
+A+ & Form + external scores & 0.764 [0.761, 0.767] & 0.0015 & 0.724 [0.718, 0.730] & 0.0020\\
+B & Form + earlier applications & 0.727 [0.724, 0.730] & 0.0016 & 0.799 [0.794, 0.803] & 0.0015\\
+C & Form + bureau + history & 0.764 [0.761, 0.766] & 0.0031 & 0.834 [0.830, 0.839] & 0.0051\\
+Full & All five sources & 0.787 [0.784, 0.789] & 0.0034 & 0.836 [0.832, 0.840] & 0.0050\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:shapley} splits the gain from form-only to full information among the four optional sources. Two results stand out. First, the ranking of sources is the same for AUC and for approvals, so accuracy gains do translate into decisions. Second, the value of the external source depends on what it contains. On Home Credit, three external-score columns are worth about as much as the three history tables together (47.5\% of the AUC gain). On CRMS, the external data, which consist of tax records and risk-assessment fields, add almost nothing (2.9\%), and the bureau and the lender's own history carry the gain.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_shapley.pdf}
+\caption{Exact Shapley shares of each optional source. Left: share of the AUC gain from form-only to full information. Right: share of the reduction in avoidable exclusion at the middle bad-rate target.}\label{fig:shapley}
+\end{figure}
+
+\paragraph{Information versus model choice.} On Home Credit at a 5\% bad rate, the form-only model approves 74.9\% of good borrowers and the full-information model 88.4\%. A logistic-regression scorecard on the full data approves 85.4\%. Full information is therefore worth 13.5 percentage points, while the change of model is worth 3.0 points. On CRMS, the scorecard reaches an AUC of 0.802 on the test weeks against 0.844 for gradient boosting, while the form-only model reaches 0.727.
+
+\subsection{RQ2: Good borrowers lost to missing information}
+Figure~\ref{fig:ae} and Table~\ref{tab:ae} give avoidable exclusion for each tier.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_ae.pdf}
+\caption{Avoidable exclusion by tier and target bad rate. Each point is the share of good borrowers who are rejected by the tier but approved by the full-information lender at the same bad rate.}\label{fig:ae}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\caption{Avoidable exclusion (\% of good borrowers). CRMS targets are 1.45\%, 2.41\% and 3.37\%. All 95\% intervals are within $\pm 0.3$ points. Over three seeds, AE for A0 at the middle target is $16.2\pm0.1$ (Home Credit) and $17.6\pm0.1$ (CRMS).}\label{tab:ae}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Home Credit} & \multicolumn{3}{c}{CRMS}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Tier & 3\% & 5\% & 7\% & Low & Middle & High\\
+\midrule
+A0 (form only) & 35.5 & 16.1 & 3.5 & 37.7 & 17.6 & 3.1\\
+A+ & 12.2 & 5.8 & 1.4 & 35.1 & 17.9 & 2.9\\
+B & 27.8 & 12.9 & 2.9 & 12.2 & 6.0 & 1.4\\
+C & 12.9 & 6.1 & 1.4 & 3.6 & 1.9 & 0.6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The cost of missing information is large and depends on how strict the lender is. A strict lender with only the form turns away more than a third of the good borrowers it would approve with full data. The two datasets give almost the same numbers for the form-only lender, even though they differ in period, features and type of split.
+
+\paragraph{Who loses.} Figure~\ref{fig:age} compares age groups at the same full-information risk. On Home Credit, a form-only lender wrongly rejects 25.5\% of good applicants under 25 but only 8.8\% of those over 50. Over three seeds the values are $26.8\pm1.2$\% and $8.6\pm0.2$\%. On CRMS the gap is larger: 37.5\% against 9.7\% (seeds: $36.4\pm1.1$\% and $9.6\pm0.3$\%). Because groups are compared at the same true risk, the gap is not explained by young applicants being riskier. It reflects how little the form reveals about them. With history (tier C), the Home Credit gap narrows to 7.5\% against 4.5\%, and on CRMS it closes (1.3\% against 2.1\%). Other groups show smaller gaps. On Home Credit, men lose 20.5\% against 13.6\% for women, and working applicants 20.2\% against 6.6\% for pensioners, all at the same risk. On CRMS the gender gap almost disappears (18.7\% against 17.0\%).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_age.pdf}
+\caption{Same-risk avoidable exclusion by age band. Good borrowers are compared within ten bands of full-information risk. Dark bars: form-only lender; grey bars: lender with form and credit history (tier C). Target bad rate 5\% (Home Credit) and the middle target (CRMS).}\label{fig:age}
+\end{figure}
+
+\subsection{RQ3: Masking versus real thin files}
+Table~\ref{tab:masking} and Figure~\ref{fig:masking} compare applicants who really lack a source with same-size samples of thick-file applicants whose data are hidden. Masking fails most clearly for applicants with no bureau file. On both datasets they default more often than thick-file applicants, and their predicted risks are two to three times worse calibrated than masking suggests ($p<0.005$ on both datasets). On CRMS, masking also overstates how well they are ranked (AUC 0.744 against 0.805). The error can go the other way. On Home Credit, the few natural thin-file applicants are ranked better than masking predicts (0.770 against 0.709). A study that only hides data can therefore be wrong in either direction, and it misses calibration errors that change who is approved.
+
+\begin{table}[ht]
+\centering\small
+\caption{Masking test. Real groups use the calibration and test sets with cross-fitted calibration.}\label{tab:masking}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrcccc}
+\toprule
+Dataset & Real applicants missing & $n$ (bad) & Default rate & AUC real / masked & ECE real / masked & $p$ (ECE)\\
+ & & & real / thick & [95\% masked range] & & \\
+\midrule
+HC & Bureau only & 41,550 (4,277) & 10.3 / 7.8\% & 0.728 / 0.725 [0.718, 0.734] & 0.0071 / 0.0025 & $<0.005$\\
+HC & Earlier applications only & 13,984 (800) & 5.7 / 7.8\% & 0.751 / 0.746 [0.731, 0.759] & 0.0040 / 0.0042 & 0.49\\
+HC & Both (natural thin) & 2,470 (180) & 7.3 / 7.8\% & 0.770 / 0.709 [0.672, 0.753] & 0.0142 / 0.0099 & 0.08\\
+CRMS & Bureau only & 1,686 (98) & 5.8 / 3.5\% & 0.744 / 0.805 [0.757, 0.854] & 0.0192 / 0.0074 & $<0.005$\\
+CRMS & Earlier applications only & 29,234 (588) & 2.0 / 3.5\% & 0.837 / 0.820 [0.811, 0.831] & 0.0021 / 0.0036 & 0.98\\
+CRMS & Both (natural thin) & 7,179 (171) & 2.4 / 3.5\% & 0.700 / 0.710 [0.684, 0.738] & 0.0044 / 0.0037 & 0.35\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig6_masking.pdf}
+\caption{Real thin-file groups (red dots) against masked thick-file samples of the same size. Left: AUC with the 95\% range of 200 masked samples. Right: calibration error. A red dot outside the grey range means masking misjudges the real group.}\label{fig:masking}
+\end{figure}
+
+\subsection{RQ4: Does a bad-rate guarantee hold inside groups?}
+On Home Credit, the pooled conformal rule kept the overall bad rate at 4.96\% against a 5\% target. Inside groups it did not hold (Table~\ref{tab:guarantee}). The bad rate was 5.5\% for partial-file applicants and 7.4\% for applicants under 25; in both cases the whole 95\% interval lies above the target. A per-group rule based on information pattern repairs the partial-file group at a cost of 3.5 points of its approvals. Per-group rules by age would also restore the target, but they would cut approvals for young applicants from 74.9\% to 57.0\%, and they would treat applicants differently by a protected attribute. We therefore recommend grouping by information pattern for decisions and using age and gender only for audits. On CRMS the test weeks default less than the calibration weeks (2.7\% against 3.85\%), so most bad rates fall below target. Even so, the pooled rule exceeds the target for applicants under 25 (3.78\% against 2.41\%).
+
+\begin{table}[ht]
+\centering\small
+\caption{Bad-rate guarantee inside groups, Home Credit, target 5\%. Brackets give 95\% bootstrap intervals.}\label{tab:guarantee}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Pooled rule} & \multicolumn{2}{c}{Per-group rule}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Group & Bad rate (\%) & Goods approved & Bad rate (\%) & Goods approved\\
+\midrule
+Thick file & 4.84 [4.70, 4.97] & 88.6\% & 4.94 [4.83, 5.08] & 89.4\%\\
+Partial file & 5.53 [5.26, 5.85] & 85.5\% & 5.10 [4.78, 5.43] & 82.0\%\\
+Natural thin file & 4.45 [3.12, 5.68] & 89.7\% & 4.47 [3.42, 5.70] & 89.3\%\\
+Under 25 (audit only) & 7.37 [6.68, 8.17] & 74.9\% & 5.47 [4.70, 6.18] & 57.0\%\\
+25--35 (audit only) & 5.93 [5.65, 6.20] & 81.2\% & 4.86 [4.62, 5.15] & 71.8\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RQ5: When to buy more information}
+All buying policies keep the bad rate at the target (4.8--5.2\% on Home Credit). Figure~\ref{fig:buying} and Table~\ref{tab:buying} show how much of the gap between the form-only lender and the fully informed lender each policy closes, measured at exactly the target bad rate.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig7_buying.pdf}
+\caption{Share of the approval gap closed by buying full information for a share of applicants, at exactly the target bad rate. The dotted line is what proportional buying would give.}\label{fig:buying}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\caption{Share of the approval gap closed by buying full information (\%).}\label{tab:buying}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Home Credit} & \multicolumn{3}{c}{CRMS}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Share queried & EVI & Near cutoff & Random & EVI & Near cutoff & Random\\
+\midrule
+10\% & 33.4 & 33.8 & 16.3 & 45.8 & 36.2 & 34.9\\
+20\% & 52.1 & 50.1 & 25.9 & 63.1 & 49.4 & 48.0\\
+30\% & 68.4 & 65.6 & 38.5 & 77.6 & 65.1 & 65.3\\
+50\% & 88.0 & 86.4 & 61.4 & 89.1 & 82.4 & 83.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both targeted rules beat random querying. Querying the 20\% of applicants nearest the cutoff closes about half the gap. On Home Credit, EVI and the near-cutoff rule are close: over five new splits, EVI closes 52.1\% and the near-cutoff rule 51.1\% of the gap at 20\% queried. On CRMS, EVI is clearly better, closing 63.6\% against 51.3\% across five resamples and leading in all five. Buying for a targeted share is also worth more than buying for everyone. On Home Credit the best net value is 601 per 1,000 applicants (near the cutoff, about 60\% queried), against 540 with no queries and 581 when everyone is queried. This ordering holds when the loss per bad loan is 2, 4 or 8 and when query costs are halved or doubled.
+
+\paragraph{The information ladder.} Figure~\ref{fig:ladder} compares the ladder with buying full information directly. At every level of spend the ladder approves more good borrowers. At a spend of 0.014 per applicant it approves 85.9\%, against 81.7--81.9\% for direct buying at a similar spend. This is close to the 88.4\% of full information for everyone, at less than a quarter of the cost. Its best net value is 613 per 1,000 applicants, against 601 for the best direct policy. The ladder needs a cheap source that carries real information. On CRMS the external source adds almost nothing (Figure~\ref{fig:shapley}), and the ladder gives no gain.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/fig8_ladder.pdf}
+\caption{Information ladder against buying full information directly, Home Credit test set. Good borrowers approved at exactly a 5\% bad rate, against query spend per applicant.}\label{fig:ladder}
+\end{figure}
+
+\subsection{Robustness and benchmark}
+Over three seeds with new folds and new calibration and test halves, every headline number moves by at most 1.2 points. Our benchmark-grade model reaches an AUC of 0.795 on Home Credit. This places it third among the published results we found: a Kaggle blend at 0.803, a single model from the same team at 0.798, and \citet{hlongwane2024} at 0.794. Protocols differ, so we treat this only as evidence that our models are competitive; the aim of the paper is not a higher AUC. Finally, we let bad borrowers copy the self-reported fields of a safe-looking borrower. The share of bad borrowers approved at a 5\% target rises from 45.4\% to 60.1\% for the form-only lender and from 52.1\% to 61.0\% for the full-information lender. A lender that relies on the form is easier to fool, so verified information protects the lender as well as the borrower.
+
+%=====================================================================
+\section{Discussion}\label{sec:discussion}
+%=====================================================================
+
+\subsection{What the results mean}
+\paragraph{Data matters more than the model.} Moving from a scorecard to gradient boosting gains 3.0 points of approvals. Moving from the form to full information gains 13.5 points. Much research effort goes into new models. For financial inclusion, better data and better use of existing data seem to matter more.
+
+\paragraph{The cost of scarcity is a decision cost.} AUC differences of a few hundredths look small. In approvals they mean that one in six good borrowers, or one in three for a strict lender, is turned away only because the lender knows too little. Stating the cost in approvals makes it visible to lenders and regulators.
+
+\paragraph{The burden is not shared equally.} Young applicants lose about three times as often as older ones at the same true risk, on two datasets. This supports the view of \citet{blattner2021} that missing information, and not only risk, drives unequal access. Our evidence comes from public data that anyone can check.
+
+\paragraph{Simulations need care.} Many studies create thin files by hiding data. We show that this can mislead in both directions. Real no-bureau applicants differ from thick-file applicants in risk and in how well the model fits them. Models for thin-file segments should be validated on real thin-file applicants.
+
+\paragraph{Guarantees should be checked inside groups.} A rule that meets the bad-rate target overall can break it for young or partial-file applicants. Splitting the rule by information pattern repairs it without using protected attributes.
+
+\paragraph{Buy cheap information first.} Targeted buying beats buying for everyone. A simple near-cutoff rule is a strong default. A learned value-of-information rule helps more when the gains from buying differ between applicants, as on CRMS. The ladder works when a cheap source is informative.
+
+\subsection{Practical uses}
+Table~\ref{tab:uses} summarises how the results can be used.
+
+\begin{table}[ht]
+\centering\small
+\caption{Practical uses of the results.}\label{tab:uses}
+\begin{tabularx}{\textwidth}{L{3.2cm}YY}
+\toprule
+User & Decision & What this study offers\\
+\midrule
+Bank or finance company & For which applicants should we pay for a bureau report or an external score? & The near-cutoff rule, EVI and the ladder, all at a fixed bad rate and net of cost\\
+Digital or mobile lender & How can we serve first-time borrowers without raising losses? & Same-risk avoidable exclusion shows who is wrongly refused; the ladder shows which data to add first\\
+Central bank or credit bureau & Is it worth widening bureau coverage or requiring more lenders to report? & Shapley values in approvals show how many good borrowers each source saves\\
+Fair-lending auditor & Does the model exclude groups because of risk or because of missing data? & Same-risk incidence and the per-group guarantee check\\
+Model validation team & Can a thin-file model be tested by hiding data from current customers? & Not for calibration; validate on real thin-file applicants\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Results that did not work}
+We report three negative results so that others need not repeat them. First, signals of how familiar, consistent or credible an applicant looks carried some information: applicants in the least-trusted tenth defaulted 1.8 points more than predicted. Used as a veto, however, the signal was beaten by a simply stricter cutoff. Second, combining tier models by voting rules approved only 10--47\% of good borrowers at a 1--2\% bad rate, and a learned combination only matched the full model. Third, calibrating separately for each information pattern did not improve calibration error, which was already low.
+
+%=====================================================================
+\section{Limitations}\label{sec:limits}
+%=====================================================================
+
+This study has several limitations. First, outcomes exist only for loans that were granted, so we cannot observe how rejected applicants would have repaid \citep{banasik2003,kozodoi2025}. Avoidable exclusion is therefore measured inside the accepted population, and the true cost among all applicants may be larger. Second, in Home Credit Default Risk the label means payment difficulties on early instalments, not the 90-days-past-due default used by banks. Third, CRMS columns were assigned to sources with keyword rules and a missingness check, and a few columns may still be misassigned; the mapping is released with the code. Fourth, the CRMS test weeks have a lower default rate than the calibration weeks, so realised bad rates fall below target and the group guarantee cannot be fully tested on CRMS. Fifth, query costs and the loss per bad loan are assumptions; we vary them, but real prices differ by market. Sixth, for memory reasons we use a 35\% sample of CRMS, and its robustness check resamples the test weeks only. Seventh, there are no fraud labels, so the mimicry test is a stress test rather than observed behaviour.
+
+%=====================================================================
+\section{Conclusion}\label{sec:conclusion}
+%=====================================================================
+
+Missing information has a clear and measurable cost in credit scoring. A lender that sees only the application form rejects 16\% of the good borrowers that a fully informed lender would approve at a 5\% bad rate, and 35\% at a 3\% bad rate. The cost falls most on young applicants, even when they are as safe as older ones. These results hold on two Home Credit datasets, one of them split over time. Hiding data from thick-file applicants is not a reliable way to study real thin-file applicants. A bad-rate guarantee should be checked inside groups, and grouping by information pattern repairs it without using protected attributes. Finally, lenders do not need to buy every piece of data for every applicant. Buying a cheap, informative score first and a bureau report only where it still matters recovers most of the lost approvals at a fraction of the cost. Future work could add data on rejected applicants, use real query prices, and apply the same measures to other markets, including lenders that serve first-time borrowers in South Asia.
+
+\section*{Declarations}
+\noindent\textbf{Data availability.} Both datasets are publicly available on Kaggle \citep{montoya2018,herman2024}.\\
+\textbf{Code availability.} The notebooks that reproduce every table and figure, and the CRMS column-to-source map, will be released at [repository link] on acceptance.\\
+\textbf{Funding.} [To be completed.]\\
+\textbf{Competing interests.} The authors declare no competing interests.\\
+\textbf{Author contributions.} [To be completed.]
+
+%=====================================================================
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}\small
+
+\bibitem[Banasik et~al.(2003)]{banasik2003} Banasik, J., Crook, J., \& Thomas, L. (2003). Sample selection bias in credit scoring models. \emph{Journal of the Operational Research Society}, 54(8), 822--832.
+
+\bibitem[Benjamini and Hochberg(1995)]{benjamini1995} Benjamini, Y., \& Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. \emph{Journal of the Royal Statistical Society: Series B}, 57(1), 289--300.
+
+\bibitem[Berg et~al.(2020)]{berg2020} Berg, T., Burg, V., Gombovi\'c, A., \& Puri, M. (2020). On the rise of FinTechs: Credit scoring using digital footprints. \emph{The Review of Financial Studies}, 33(7), 2845--2897.
+
+\bibitem[Bj{\"o}rkegren and Grissen(2020)]{bjorkegren2020} Bj{\"o}rkegren, D., \& Grissen, D. (2020). Behavior revealed in mobile phone usage predicts credit repayment. \emph{The World Bank Economic Review}, 34(3), 618--634.
+
+\bibitem[Blattner and Nelson(2021)]{blattner2021} Blattner, L., \& Nelson, S. (2021). How costly is noise? Data and disparities in consumer credit. Working Paper No. 3978, Stanford Graduate School of Business. arXiv:2105.07554.
+
+\bibitem[Chen and Guestrin(2016)]{chen2016} Chen, T., \& Guestrin, C. (2016). XGBoost: A scalable tree boosting system. In \emph{Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining} (pp. 785--794).
+
+\bibitem[Chioda et~al.(2024)]{chioda2024} Chioda, L., Gertler, P., Higgins, S., \& Medina, P. C. (2024). FinTech lending to borrowers with no credit history. NBER Working Paper No. 33208. https://doi.org/10.3386/w33208
+
+\bibitem[Covert et~al.(2020)]{covert2020} Covert, I., Lundberg, S. M., \& Lee, S.-I. (2020). Understanding global feature contributions with additive importance measures. In \emph{Advances in Neural Information Processing Systems 33}.
+
+\bibitem[Demirg{\"u}{\c c}-Kunt et~al.(2022)]{findex2022} Demirg{\"u}{\c c}-Kunt, A., Klapper, L., Singer, D., \& Ansar, S. (2022). \emph{The Global Findex Database 2021: Financial inclusion, digital payments, and resilience in the age of COVID-19}. World Bank.
+
+\bibitem[Di~Maggio et~al.(2022)]{dimaggio2022} Di Maggio, M., Ratnadiwakara, D., \& Carmichael, D. (2022). Invisible primes: Fintech lending with alternative data. NBER Working Paper No. 29840.
+
+\bibitem[Efron and Tibshirani(1993)]{efron1993} Efron, B., \& Tibshirani, R. J. (1993). \emph{An introduction to the bootstrap}. Chapman \& Hall.
+
+\bibitem[Fuster et~al.(2022)]{fuster2022} Fuster, A., Goldsmith-Pinkham, P., Ramadorai, T., \& Walther, A. (2022). Predictably unequal? The effects of machine learning on credit markets. \emph{The Journal of Finance}, 77(1), 5--47.
+
+\bibitem[Gunnarsson et~al.(2021)]{gunnarsson2021} Gunnarsson, B. R., vanden Broucke, S., Baesens, B., {\'O}skarsd{\'o}ttir, M., \& Lemahieu, W. (2021). Deep learning for credit scoring: Do or don't? \emph{European Journal of Operational Research}, 295(1), 292--305.
+
+\bibitem[Herman et~al.(2024)]{herman2024} Herman, D., Jelinek, T., Reade, W., Demkin, M., \& Howard, A. (2024). Home Credit -- Credit Risk Model Stability [Data set]. Kaggle. https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability
+
+\bibitem[Hlongwane et~al.(2024)]{hlongwane2024} Hlongwane, R., Ramaboa, K. K. K. M., \& Mongwe, W. (2024). Enhancing credit scoring accuracy with a comprehensive evaluation of alternative data. \emph{PLOS ONE}, 19(5), e0303566. https://doi.org/10.1371/journal.pone.0303566
+
+\bibitem[Howard(1966)]{howard1966} Howard, R. A. (1966). Information value theory. \emph{IEEE Transactions on Systems Science and Cybernetics}, 2(1), 22--26.
+
+\bibitem[Jin and Cand{\`e}s(2023)]{jin2023} Jin, Y., \& Cand{\`e}s, E. J. (2023). Selection by prediction with conformal p-values. \emph{Journal of Machine Learning Research}, 24(244), 1--41.
+
+\bibitem[Kozodoi et~al.(2022)]{kozodoi2022} Kozodoi, N., Jacob, J., \& Lessmann, S. (2022). Fairness in credit scoring: Assessment, implementation and profit implications. \emph{European Journal of Operational Research}, 297(3), 1083--1094.
+
+\bibitem[Kozodoi et~al.(2025)]{kozodoi2025} Kozodoi, N., Lessmann, S., Alamgir, M., Moreira-Matias, L., \& Papakonstantinou, K. (2025). Fighting sampling bias: A framework for training and evaluating credit scoring models. \emph{European Journal of Operational Research}, 324(2), 616--628.
+
+\bibitem[Lessmann et~al.(2015)]{lessmann2015} Lessmann, S., Baesens, B., Seow, H.-V., \& Thomas, L. C. (2015). Benchmarking state-of-the-art classification algorithms for credit scoring: An update of research. \emph{European Journal of Operational Research}, 247(1), 124--136.
+
+\bibitem[Lundberg and Lee(2017)]{lundberg2017} Lundberg, S. M., \& Lee, S.-I. (2017). A unified approach to interpreting model predictions. In \emph{Advances in Neural Information Processing Systems 30}.
+
+\bibitem[Montoya et~al.(2018)]{montoya2018} Montoya, A., inversion, KirillOdintsov, \& Kotek, M. (2018). Home Credit Default Risk [Data set]. Kaggle. https://www.kaggle.com/competitions/home-credit-default-risk
+
+\bibitem[Naeini et~al.(2015)]{naeini2015} Naeini, M. P., Cooper, G. F., \& Hauskrecht, M. (2015). Obtaining well calibrated probabilities using Bayesian binning. In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 29(1), 2901--2907.
+
+\bibitem[{\'O}skarsd{\'o}ttir et~al.(2019)]{oskarsdottir2019} {\'O}skarsd{\'o}ttir, M., Bravo, C., Sarraute, C., Vanthienen, J., \& Baesens, B. (2019). The value of big data for credit scoring: Enhancing financial inclusion using mobile phone data and social network analytics. \emph{Applied Soft Computing}, 74, 26--39.
+
+\bibitem[Saar-Tsechansky et~al.(2009)]{saar2009} Saar-Tsechansky, M., Melville, P., \& Provost, F. (2009). Active feature-value acquisition. \emph{Management Science}, 55(4), 664--684.
+
+\bibitem[Shapley(1953)]{shapley1953} Shapley, L. S. (1953). A value for n-person games. In H. W. Kuhn \& A. W. Tucker (Eds.), \emph{Contributions to the Theory of Games II} (pp. 307--317). Princeton University Press.
+
+\bibitem[Thomas et~al.(2017)]{thomas2017} Thomas, L., Crook, J., \& Edelman, D. (2017). \emph{Credit scoring and its applications} (2nd ed.). SIAM.
+
+\bibitem[Vovk et~al.(2005)]{vovk2005} Vovk, V., Gammerman, A., \& Shafer, G. (2005). \emph{Algorithmic learning in a random world}. Springer.
+
+\bibitem[Williamson and Feng(2020)]{williamson2020} Williamson, B. D., \& Feng, J. (2020). Efficient nonparametric statistical inference on population feature importance using Shapley values. In \emph{Proceedings of the 37th International Conference on Machine Learning}, PMLR 119.
+
+\bibitem[World Bank(2024)]{worldbank2024} World Bank (2024). \emph{The use of alternative data in credit risk assessment: The opportunities, risks, and challenges}. World Bank Group.
+
+\bibitem[Yang and Vasistha(2026)]{yang2026} Yang, [initials], \& Vasistha, [initials] (2026). Relational graph modeling for credit default prediction. arXiv:2601.14633.
+
+\bibitem[Zadrozny and Elkan(2002)]{zadrozny2002} Zadrozny, B., \& Elkan, C. (2002). Transforming classifier scores into accurate multiclass probability estimates. In \emph{Proceedings of the 8th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining} (pp. 694--699).
+
+\end{thebibliography}
+\end{document}
