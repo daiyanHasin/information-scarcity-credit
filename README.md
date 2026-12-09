@@ -21,12 +21,10 @@ information-scarcity-credit/
 ├── README.md                     this file
 ├── CONTEXT.md                    full project context, paste into a new AI chat to continue
 ├── paper/
-│   ├── cost_of_missing_information_credit_scoring.pdf   manuscript (journal format)
 │   ├── main.tex                  LaTeX source (pdflatex)
 │   └── figures/                  figure PDFs used by main.tex
-├── notebooks/
-│   ├── 01_home_credit_default_risk.ipynb   main study (executed, with outputs)
-│   └── 02_crms_replication.ipynb           out-of-time replication (executed)
+│├── 01_home_credit_default_risk.ipynb   main study (executed, with outputs)
+│└── 02_crms_replication.ipynb           out-of-time replication (executed)
 ├── results/
 │   ├── results_home_credit.xlsx  every table of the final run, one sheet per analysis
 │   └── results_crms.xlsx
@@ -35,7 +33,7 @@ information-scarcity-credit/
 │   ├── STUDY_GUIDE.md            every concept and result explained in plain words
 │   ├── credit_risk_primer.html   interactive primer on credit risk (open in a browser)
 │   └── archive/research_plan_v1_v2.md   original feasibility plan and early results
-└── website/                      static project site (deploy to Vercel)
+
 ```
 
 ## Reproducing the results
