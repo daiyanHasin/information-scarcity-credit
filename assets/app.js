@@ -5,6 +5,7 @@
   const C = { accent: '#1f3b73', lost: '#c2410c', grey: '#d6d3d1', mid: '#8a8580', ink: '#1c1917', muted: '#78716c', rule: '#e7e5e4' };
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const extName = ds => ds === 'hc' ? 'external scores' : 'tax-registry records';
   const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
   const svgNS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs = {}, text) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
@@ -36,10 +37,10 @@
     circles.forEach((c, k) => c.setAttribute('fill', k < nA ? C.accent : k < nA + nL ? C.lost : C.grey));
     const per100 = Math.round(cell.ae * 100);
     let s;
-    if (S.set.size === 4) s = `With every source, the lender approves ${pct(cell.goods)} of good borrowers at this bad rate. This is the full-information benchmark, so no one is lost to missing data.`;
+    if (S.set.size === 4) s = `With every source, the lender approves ${pct(cell.goods)} of good borrowers at this target. This is the full-information benchmark, so no one is lost to missing data.`;
     else {
-      const miss = SRC.filter(x => !S.set.has(x)).map(x => NAME[x]);
-      s = `${label(key)}: the lender approves ${pct(cell.goods)} of good borrowers. About ${per100} in every 100 good borrowers are refused only because the lender lacks ${miss.join(', ').replace(/, ([^,]*)$/, ' and $1')}. With full information, ${pct(full.goods)} would be approved at the same bad rate.`;
+      const miss = SRC.filter(x => !S.set.has(x)).map(x => x === 'EXT' ? extName(S.ds) : NAME[x]);
+      s = `${label(key)}: the lender approves ${pct(cell.goods)} of good borrowers. About ${per100} in every 100 good borrowers are refused here but would be approved if the lender also had ${miss.join(', ').replace(/, ([^,]*)$/, ' and $1')}. With full information, ${pct(full.goods)} would be approved at the same target bad rate.`;
     }
     $('#oSentence').textContent = s;
     drawLattice();
@@ -61,13 +62,13 @@
       g.addEventListener('click', () => { S.set = new Set(d.k.split('+').slice(1)); syncBoxes(); render(); });
       svg.appendChild(g);
     });
-    svg.appendChild(el('text', { x: L, y: H - 4, 'font-size': 11, fill: C.muted }, 'Avoidable exclusion (share of good borrowers lost to missing information)'));
+    svg.appendChild(el('text', { x: L, y: H - 4, 'font-size': 11, fill: C.muted }, 'Avoidable exclusion (share of all good borrowers)'));
   }
 
   function syncBoxes() { $$('#srcBoxes input[data-s]').forEach(b => { b.checked = S.set.has(b.dataset.s); }); }
   $$('#srcBoxes input[data-s]').forEach(b => b.addEventListener('change', () => { b.checked ? S.set.add(b.dataset.s) : S.set.delete(b.dataset.s); render(); }));
   $$('[data-preset]').forEach(b => b.addEventListener('click', () => { S.set = new Set(b.dataset.preset ? b.dataset.preset.split(',') : []); syncBoxes(); render(); }));
-  seg($('#dsSeg'), v => { S.ds = v; buildBr(); render(); });
+  seg($('#dsSeg'), v => { S.ds = v; $('#extName').textContent = v === 'hc' ? 'External scores' : 'Tax-registry records'; buildBr(); render(); });
   buildBr(); render();
 
   /* ---------------- Age chart ---------------- */
@@ -138,4 +139,32 @@
   $('#q1').addEventListener('input', drawLadder); $('#q2').addEventListener('input', drawLadder);
   seg($('#ladDs'), v => { Ld.ds = v; drawLadder(); });
   drawLadder();
+
+  /* ---------------- Buying after free data ---------------- */
+  const Fr = { ds: 'hc' };
+  function drawFree() {
+    const D = R[Fr.ds], F = D.free, B = F.buy, svg = $('#freeChart'); svg.innerHTML = '';
+    const cap = s => s[0].toUpperCase() + s.slice(1), sg = v => v > 0 ? '+' + v.toFixed(1) : v < 0 ? '\u2212' + Math.abs(v).toFixed(1) : '0.0';
+    const items = [['ext', cap(extName(Fr.ds)), C.lost], ['both', cap(extName(Fr.ds)) + ' + bureau report', C.accent], ['bur', 'Bureau report only', C.mid]];
+    const all = items.flatMap(i => B[i[0]].line.map(p => p[1])), lo = Math.floor(Math.min(...all) / 10) * 10, hi = Math.ceil(Math.max(...all) / 10) * 10;
+    const L = 56, Rr = 620, T = 34, Bt = 280, x = v => L + (Rr - L) * v, y = v => Bt - (Bt - T) * (v - lo) / (hi - lo);
+    for (let v = lo; v <= hi; v += 10) { svg.appendChild(el('line', { x1: L, x2: Rr, y1: y(v), y2: y(v), stroke: C.rule })); svg.appendChild(el('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted }, v)); }
+    [0, .2, .4, .6, .8, 1].forEach(v => svg.appendChild(el('text', { x: x(v), y: Bt + 18, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted }, Math.round(v * 100) + '%')));
+    svg.appendChild(el('text', { x: (L + Rr) / 2, y: Bt + 38, 'text-anchor': 'middle', 'font-size': 11.5, fill: C.muted }, 'Share of applicants queried'));
+    svg.appendChild(el('text', { x: 14, y: 16, 'font-size': 11.5, fill: C.muted }, 'Net value per 1,000 applicants'));
+    svg.appendChild(el('line', { x1: L, x2: Rr, y1: y(F.none), y2: y(F.none), stroke: C.ink, 'stroke-dasharray': '2 4' }));
+    items.forEach(([k, , c]) => {
+      svg.appendChild(el('path', { d: B[k].line.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' '), fill: 'none', stroke: c, 'stroke-width': 2 }));
+      if (B[k].gain > 0) { const m = B[k].line.reduce((a, b) => b[1] > a[1] ? b : a); svg.appendChild(el('circle', { cx: x(m[0]), cy: y(m[1]), r: 5, fill: c, stroke: '#fff', 'stroke-width': 1.5 })); }
+    });
+    $('#freeExt').textContent = cap(extName(Fr.ds));
+    const nm = { A0: 'A0: form only', F0: 'F0: all free data', F1: 'F1: + ' + extName(Fr.ds), F2: 'F2: + bureau report' };
+    $('#baseRows').innerHTML = D.base.map(b => `<tr><td>${nm[b.k]}</td><td>${b.auc.toFixed(3)}</td><td>${pct(b.ae)}</td></tr>`).join('');
+    $('#freeRows').innerHTML = items.map(([k, n]) => `<tr><td>${n}</td><td>${sg(B[k].gain)}</td><td>${sg(B[k].exact)}</td><td>${B[k].wins} of 9</td></tr>`).join('');
+    $('#freeSentence').textContent = Fr.ds === 'hc'
+      ? 'Buying still pays on Home Credit. The external scores are the best purchase, bought for the 40% of applicants nearest the cutoff.'
+      : 'There is no reliable gain on CRMS. The small gain from the bureau report disappears when every option is compared at exactly the target bad rate.';
+  }
+  seg($('#freeDs'), v => { Fr.ds = v; drawFree(); });
+  drawFree();
 })();

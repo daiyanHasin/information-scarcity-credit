@@ -23,7 +23,7 @@
   .stat b { @apply block font-serif text-[26px] font-semibold mt-1 tabular-nums; }
   .stat.lost b { @apply text-lost; }
   .sw { @apply inline-block w-2.5 h-2.5 mr-1.5 align-[-1px]; }
-  .finding { @apply grid grid-cols-[40px_1fr] md:grid-cols-[64px_1fr] gap-4 py-10 border-b border-rule last:border-b-0; }
+  .finding { @apply grid grid-cols-[40px_minmax(0,1fr)] md:grid-cols-[64px_minmax(0,1fr)] gap-4 py-10 border-b border-rule last:border-b-0; }
   .finding .num { @apply font-serif text-3xl text-muted leading-none pt-1; }
   .finding p { @apply text-[16px] leading-relaxed text-ink/80 max-w-3xl; }
   .fig { @apply mt-6 w-full max-w-3xl border border-rule bg-white p-3; }
